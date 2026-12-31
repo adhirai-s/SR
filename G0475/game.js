@@ -16,6 +16,8 @@
     {
       isTutorial: true,
       subsystem: "TUTORIAL // SAFE_MODE_INIT",
+      prereq: "PREREQ: NONE",
+      restoresService: "SAFE_MODE_CORE",
       symptom: "System Restore tutorial: select the safe restore point to begin.",
       options: [
         { label: "LOAD VERIFIED RESTORE POINT", cmd: "sysrestore --point=clean_01", correct: true },
@@ -26,6 +28,8 @@
     {
       isTutorial: false,
       subsystem: "BOOTLOADER // MBR_01",
+      prereq: "PREREQ: SAFE_MODE_CORE",
+      restoresService: "BOOT_MANAGER",
       symptom: "Corrupted partition table signature (0x55AA missing).",
       options: [
         { label: "REBUILD MBR & VERIFY", cmd: "bootrec /fixmbr", correct: true },
@@ -36,6 +40,8 @@
     {
       isTutorial: false,
       subsystem: "KERNEL // MEM_PAGING",
+      prereq: "PREREQ: BOOT_MANAGER",
+      restoresService: "VIRTUAL_MEM_DAEMON",
       symptom: "Page fault storm in non-paged pool (IRQ_NOT_LESS).",
       options: [
         { label: "OVERCLOCK BUS CLOCK", cmd: "sysctl bus.freq=+20%", correct: false },
@@ -46,6 +52,8 @@
     {
       isTutorial: false,
       subsystem: "NETWORK // TLS_GATEWAY",
+      prereq: "PREREQ: VIRTUAL_MEM_DAEMON",
+      restoresService: "TLS_NET_STACK",
       symptom: "Loopback socket flooded; rogue packet injection active.",
       options: [
         { label: "ISOLATE NIC & ROTATE KEYS", cmd: "netctl isolate && tls-rekey", correct: true },
@@ -56,6 +64,8 @@
     {
       isTutorial: false,
       subsystem: "AUTH // ROOT_VAULT",
+      prereq: "PREREQ: TLS_NET_STACK",
+      restoresService: "ROOT_AUTH_VAULT",
       symptom: "Expired enclave certificate blocking kernel sign-off.",
       options: [
         { label: "BYPASS SIGNATURE CHECK", cmd: "auth --no-verify", correct: false },
@@ -76,6 +86,7 @@
     flashTimer: 0,
     flashColor: "#00f0ff",
     tutorialHintDone: false,
+    heldKeys: new Set(),
     statusText: "AWAITING OPERATOR INPUT...",
     particles: [],
     packets: [],
@@ -245,13 +256,27 @@
   });
 
   window.addEventListener("keydown", (evt) => {
+    if (evt.repeat) return;
+    const key = evt.key.toLowerCase();
+    if (state.heldKeys.has(key)) return;
+    state.heldKeys.add(key);
+
     if (state.mode === "playing") {
-      if (evt.key === "1") selectOption(0);
-      if (evt.key === "2") selectOption(1);
-      if (evt.key === "3") selectOption(2);
-    } else if ((state.mode === "won" || state.mode === "lost") && evt.key.toLowerCase() === "r") {
+      if (key === "1") selectOption(0);
+      if (key === "2") selectOption(1);
+      if (key === "3") selectOption(2);
+    } else if ((state.mode === "won" || state.mode === "lost") && key === "r") {
       startGame();
     }
+  });
+
+  window.addEventListener("keyup", (evt) => {
+    state.heldKeys.delete(evt.key.toLowerCase());
+  });
+
+  window.addEventListener("blur", () => {
+    state.heldKeys.clear();
+    state.hoverCard = -1;
   });
 
   startBtn.addEventListener("click", startGame);
@@ -395,7 +420,7 @@
       const stage = STAGES[state.stageIndex];
       ctx.fillStyle = "#ffb800";
       ctx.font = "bold 13px Consolas, monospace";
-      ctx.fillText(`ACTIVE FAULT // ${stage.subsystem}`, px + 24, py + 20);
+      ctx.fillText(`ACTIVE FAULT // ${stage.subsystem}  |  ${stage.prereq}  ->  RESTORES: ${stage.restoresService}`, px + 24, py + 20);
 
       ctx.fillStyle = "#d8e8ff";
       ctx.font = "bold 20px Consolas, monospace";
