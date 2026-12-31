@@ -14,6 +14,17 @@
 
   const STAGES = [
     {
+      isTutorial: true,
+      subsystem: "TUTORIAL // SAFE_MODE_INIT",
+      symptom: "System Restore tutorial: select the safe restore point to begin.",
+      options: [
+        { label: "LOAD VERIFIED RESTORE POINT", cmd: "sysrestore --point=clean_01", correct: true },
+        { label: "WIPE RECOVERY PARTITION", cmd: "diskpart --clean-all", correct: false },
+        { label: "SKIP DIAGNOSTIC CHECK", cmd: "boot --force-unsafe", correct: false }
+      ]
+    },
+    {
+      isTutorial: false,
       subsystem: "BOOTLOADER // MBR_01",
       symptom: "Corrupted partition table signature (0x55AA missing).",
       options: [
@@ -23,6 +34,7 @@
       ]
     },
     {
+      isTutorial: false,
       subsystem: "KERNEL // MEM_PAGING",
       symptom: "Page fault storm in non-paged pool (IRQ_NOT_LESS).",
       options: [
@@ -32,6 +44,7 @@
       ]
     },
     {
+      isTutorial: false,
       subsystem: "NETWORK // TLS_GATEWAY",
       symptom: "Loopback socket flooded; rogue packet injection active.",
       options: [
@@ -41,15 +54,7 @@
       ]
     },
     {
-      subsystem: "STORAGE // RAID_ARRAY",
-      symptom: "Parity mismatch on Sector 0x7F; read-only lock engaged.",
-      options: [
-        { label: "FORCE WRITE-BACK CACHE", cmd: "raidctl --force-wb", correct: false },
-        { label: "UNMOUNT & DROP PARITY", cmd: "umount /dev/md0 --no-parity", correct: false },
-        { label: "RUN PARITY SCRUB & RESYNC", cmd: "mdadm --scrub --resync", correct: true }
-      ]
-    },
-    {
+      isTutorial: false,
       subsystem: "AUTH // ROOT_VAULT",
       symptom: "Expired enclave certificate blocking kernel sign-off.",
       options: [
@@ -70,6 +75,7 @@
     hoverCard: -1,
     flashTimer: 0,
     flashColor: "#00f0ff",
+    tutorialHintDone: false,
     statusText: "AWAITING OPERATOR INPUT...",
     particles: [],
     packets: [],
@@ -115,7 +121,8 @@
     state.timeLeft = state.maxTime;
     state.hoverCard = -1;
     state.flashTimer = 0;
-    state.statusText = "DIAGNOSTIC ACTIVE // SELECT CORRECT RESTORE STEP";
+    state.tutorialHintDone = false;
+    state.statusText = "TUTORIAL ACTIVE // SELECT THE SAFE RESTORE STEP (HAZARDS INACTIVE)";
     startOverlay.classList.add("hidden");
     updateHud();
   }
@@ -133,7 +140,10 @@
     if (!option) return;
 
     if (option.correct) {
-      const timeBonus = Math.round(state.timeLeft * 15);
+      if (stage.isTutorial) {
+        state.tutorialHintDone = true;
+      }
+      const timeBonus = stage.isTutorial ? 100 : Math.round(state.timeLeft * 15);
       state.score += 200 + timeBonus;
       state.integrity = Math.min(100, state.integrity + 6);
       state.flashColor = "#22ff88";
@@ -227,7 +237,10 @@
     }
 
     if (state.mode === "playing") {
-      state.timeLeft -= dt;
+      const currentStage = STAGES[state.stageIndex];
+      if (!currentStage.isTutorial) {
+        state.timeLeft -= dt;
+      }
       if (state.timeLeft <= 0) {
         state.integrity -= 25;
         state.flashColor = "#ff3b6b";
@@ -246,10 +259,17 @@
   }
 
   function drawGrid() {
-    ctx.fillStyle = "#040810";
+    // Low-contrast background layer separated from high-contrast usable objects
+    ctx.fillStyle = "#03070e";
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = "rgba(0, 240, 255, 0.06)";
+    // Subtle server rack silhouettes in background
+    ctx.fillStyle = "rgba(12, 24, 42, 0.35)";
+    ctx.fillRect(36, 40, 120, 460);
+    ctx.fillRect(W - 156, 40, 120, 460);
+
+    // Dim circuit traces
+    ctx.strokeStyle = "rgba(0, 240, 255, 0.045)";
     ctx.lineWidth = 1;
     for (let x = 0; x <= W; x += 40) {
       ctx.beginPath();
@@ -343,12 +363,12 @@
       ctx.font = "14px Consolas, monospace";
       ctx.fillText(state.statusText, px + 24, py + 95);
 
-      // Watchdog timer bar
+      // Watchdog timer bar (inactive during tutorial)
       const barW = pw - 48;
-      const ratio = Math.max(0, state.timeLeft / state.maxTime);
+      const ratio = stage.isTutorial ? 1 : Math.max(0, state.timeLeft / state.maxTime);
       ctx.fillStyle = "#060b14";
       ctx.fillRect(px + 24, py + 134, barW, 14);
-      ctx.fillStyle = ratio > 0.35 ? "#00f0ff" : "#ff3b6b";
+      ctx.fillStyle = stage.isTutorial ? "#22ff88" : ratio > 0.35 ? "#00f0ff" : "#ff3b6b";
       ctx.fillRect(px + 24, py + 134, barW * ratio, 14);
       ctx.strokeStyle = "#1b3358";
       ctx.strokeRect(px + 24, py + 134, barW, 14);
@@ -395,6 +415,12 @@
       ctx.fillStyle = "#6f88ad";
       ctx.font = "12px Consolas, monospace";
       ctx.fillText(`> ${opt.cmd}`, card.x + 16, card.y + 84);
+
+      if (stage.isTutorial && !state.tutorialHintDone && opt.correct) {
+        ctx.fillStyle = "#22ff88";
+        ctx.font = "bold 11px Consolas, monospace";
+        ctx.fillText("HINT: CLICK HERE OR PRESS [1]", card.x + 16, card.y + 106);
+      }
     });
   }
 
