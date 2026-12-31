@@ -4,6 +4,7 @@
 
   const startOverlay = document.getElementById("startOverlay");
   const startBtn = document.getElementById("startBtn");
+  const retryBtn = document.getElementById("retryBtn");
   const hudIntegrity = document.getElementById("hud-integrity");
   const hudStage = document.getElementById("hud-stage");
   const hudScore = document.getElementById("hud-score");
@@ -203,6 +204,7 @@
   });
 
   startBtn.addEventListener("click", startGame);
+  retryBtn.addEventListener("click", startGame);
 
   function update(dt) {
     for (const p of state.particles) {
