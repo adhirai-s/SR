@@ -79,6 +79,7 @@
     statusText: "AWAITING OPERATOR INPUT...",
     particles: [],
     packets: [],
+    nodes: [],
     cards: []
   };
 
@@ -109,8 +110,34 @@
       x: startX + idx * (cardW + gap),
       y,
       w: cardW,
-      h: cardH
+      h: cardH,
+      shape: "rect",
+      state: "idle",
+      resetState: "idle"
     }));
+  }
+
+  function layoutNodes() {
+    const startX = 140;
+    const stepX = 170;
+    const y = 78;
+    state.nodes = STAGES.map((_, i) => ({
+      x: startX + i * stepX,
+      y,
+      r: 20,
+      shape: "circle",
+      state: "idle",
+      resetState: "idle"
+    }));
+  }
+
+  function resetInteractiveObjects() {
+    for (const node of state.nodes) {
+      node.state = node.resetState;
+    }
+    for (const card of state.cards) {
+      card.state = card.resetState;
+    }
   }
 
   function startGame() {
@@ -122,6 +149,7 @@
     state.hoverCard = -1;
     state.flashTimer = 0;
     state.tutorialHintDone = false;
+    resetInteractiveObjects();
     state.statusText = "TUTORIAL ACTIVE // SELECT THE SAFE RESTORE STEP (HAZARDS INACTIVE)";
     startOverlay.classList.add("hidden");
     updateHud();
@@ -140,6 +168,12 @@
     if (!option) return;
 
     if (option.correct) {
+      if (state.nodes[state.stageIndex]) {
+        state.nodes[state.stageIndex].state = "completed";
+      }
+      if (state.cards[index]) {
+        state.cards[index].state = "completed";
+      }
       if (stage.isTutorial) {
         state.tutorialHintDone = true;
       }
@@ -155,9 +189,16 @@
         state.statusText = "SYSTEM RECOVERED // ALL SUBSYSTEMS ONLINE";
       } else {
         state.timeLeft = state.maxTime;
+        state.cards.forEach((c) => { c.state = c.resetState; });
+        if (state.nodes[state.stageIndex]) {
+          state.nodes[state.stageIndex].state = "selected";
+        }
         state.statusText = `STEP VERIFIED (+${200 + timeBonus} PTS) // NEXT FAULT LOADED`;
       }
     } else {
+      if (state.cards[index]) {
+        state.cards[index].state = "selected";
+      }
       state.integrity -= 28;
       state.score = Math.max(0, state.score - 50);
       state.flashColor = "#ff3b6b";
@@ -300,37 +341,38 @@
   }
 
   function drawPipelineNodes() {
-    const startX = 140;
-    const stepX = 170;
-    const y = 78;
-
-    for (let i = 0; i < STAGES.length; i++) {
-      const x = startX + i * stepX;
-      if (i < STAGES.length - 1) {
-        ctx.strokeStyle = i < state.stageIndex ? "#22ff88" : "#1b3358";
+    for (let i = 0; i < state.nodes.length; i++) {
+      const node = state.nodes[i];
+      if (i < state.nodes.length - 1) {
+        const next = state.nodes[i + 1];
+        ctx.strokeStyle = node.state === "completed" ? "#22ff88" : "#1b3358";
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(x + 22, y);
-        ctx.lineTo(x + stepX - 22, y);
+        ctx.moveTo(node.x + node.r + 2, node.y);
+        ctx.lineTo(next.x - next.r - 2, next.y);
         ctx.stroke();
       }
 
-      const done = i < state.stageIndex;
-      const active = i === state.stageIndex && state.mode === "playing";
+      const isCompleted = node.state === "completed";
+      const isSelected = node.state === "selected" || (i === state.stageIndex && state.mode === "playing");
 
       ctx.beginPath();
-      ctx.arc(x, y, 20, 0, Math.PI * 2);
-      ctx.fillStyle = done ? "rgba(34, 255, 136, 0.18)" : active ? "rgba(0, 240, 255, 0.2)" : "#0b1424";
+      ctx.arc(node.x, node.y, node.r, 0, Math.PI * 2);
+      ctx.fillStyle = isCompleted
+        ? "rgba(34, 255, 136, 0.22)"
+        : isSelected
+          ? "rgba(0, 240, 255, 0.22)"
+          : "#0b1424";
       ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = done ? "#22ff88" : active ? "#00f0ff" : "#24406b";
+      ctx.lineWidth = isSelected ? 3 : 2.5;
+      ctx.strokeStyle = isCompleted ? "#22ff88" : isSelected ? "#00f0ff" : "#24406b";
       ctx.stroke();
 
-      ctx.fillStyle = done ? "#22ff88" : active ? "#00f0ff" : "#6f88ad";
+      ctx.fillStyle = isCompleted ? "#22ff88" : isSelected ? "#00f0ff" : "#6f88ad";
       ctx.font = "bold 13px Consolas, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(done ? "OK" : `0${i + 1}`, x, y);
+      ctx.fillText(isCompleted ? "OK" : `0${i + 1}`, node.x, node.y);
     }
   }
 
@@ -395,10 +437,24 @@
     state.cards.forEach((card, idx) => {
       const opt = stage.options[idx];
       const hovered = state.hoverCard === idx;
+      const isCompleted = card.state === "completed";
+      const isSelected = card.state === "selected";
 
-      ctx.fillStyle = hovered ? "rgba(0, 240, 255, 0.14)" : "rgba(12, 21, 38, 0.94)";
-      ctx.strokeStyle = hovered ? "#00f0ff" : "#1b3358";
-      ctx.lineWidth = hovered ? 2.5 : 1.5;
+      ctx.fillStyle = isCompleted
+        ? "rgba(34, 255, 136, 0.18)"
+        : isSelected
+          ? "rgba(255, 59, 107, 0.18)"
+          : hovered
+            ? "rgba(0, 240, 255, 0.14)"
+            : "rgba(12, 21, 38, 0.94)";
+      ctx.strokeStyle = isCompleted
+        ? "#22ff88"
+        : isSelected
+          ? "#ff3b6b"
+          : hovered
+            ? "#00f0ff"
+            : "#1b3358";
+      ctx.lineWidth = isCompleted || isSelected || hovered ? 2.5 : 1.5;
       ctx.fillRect(card.x, card.y, card.w, card.h);
       ctx.strokeRect(card.x, card.y, card.w, card.h);
 
@@ -449,7 +505,9 @@
   }
 
   initBackgroundEntities();
+  layoutNodes();
   layoutCards();
+  resetInteractiveObjects();
   updateHud();
   requestAnimationFrame(loop);
 })();
